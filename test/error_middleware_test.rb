@@ -1,5 +1,4 @@
 require "test_helper"
-require "minitest/mock"
 
 class ErrorMiddlewareTest < Minitest::Test
   # Stands in for ActiveRecord::RecordNotFound & friends: Rails maps these to a
