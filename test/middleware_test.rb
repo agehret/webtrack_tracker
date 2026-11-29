@@ -432,6 +432,103 @@ class MiddlewareTest < Minitest::Test
     assert_equal 1, captured.size
   end
 
+  def test_tracks_all_languages_by_default
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page"))
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "zh-CN,zh;q=0.9"))
+    end
+    assert_equal 2, captured.size
+  end
+
+  def test_skips_ignored_primary_language_including_regional_variants
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_languages = ["zh", "ru"] }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      ["zh", "zh-CN,zh;q=0.9,en;q=0.8", "zh-TW", "ZH-hant-HK", "ru-RU,ru;q=0.9", "ru"].each do |lang|
+        middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => lang))
+      end
+    end
+    assert_empty captured
+  end
+
+  def test_tracks_when_ignored_language_is_only_a_fallback
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_languages = ["zh", "ru"] }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "de-DE,de;q=0.9,ru;q=0.8,zh;q=0.7"))
+    end
+    assert_equal 1, captured.size
+  end
+
+  def test_primary_language_uses_highest_q_value
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_languages = ["ru"] }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "en;q=0.5, ru;q=0.9"))
+    end
+    assert_empty captured
+  end
+
+  def test_language_prefix_matches_whole_subtags_only
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_languages = ["zh"] }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "zha"))
+    end
+    assert_equal 1, captured.size
+  end
+
+  def test_full_language_tag_only_matches_that_region
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_languages = ["zh-TW"] }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "zh-TW"))
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "zh-CN"))
+    end
+    assert_equal 1, captured.size
+  end
+
+  def test_ignore_languages_accepts_regexp
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_languages = [/\Azh/i] }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "zh-CN"))
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "en-US"))
+    end
+    assert_equal 1, captured.size
+  end
+
+  def test_skips_missing_language_when_enabled
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_missing_language = true }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page"))
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => ""))
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "*"))
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "en;q=0"))
+    end
+    assert_empty captured
+  end
+
+  def test_tracks_present_language_when_ignoring_missing
+    WebtrackTracker.configure { |c| c.api_key = "test-key"; c.ignore_missing_language = true }
+    middleware = WebtrackTracker::Middleware.new(DUMMY_APP)
+    captured = []
+    WebtrackTracker::Client.stub(:post_async, ->(_, payload) { captured << payload }) do
+      middleware.call(env_for("/page", "HTTP_ACCEPT_LANGUAGE" => "de-DE,de;q=0.9"))
+    end
+    assert_equal 1, captured.size
+  end
+
   private
 
   def env_for(path, extras = {})

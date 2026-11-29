@@ -38,6 +38,7 @@ module WebtrackTracker
         !ignore_ip?(request.ip) &&
         !ignore_referrer_ip?(request.referrer) &&
         !opt_out_cookie?(request) &&
+        !ignore_language?(request.env["HTTP_ACCEPT_LANGUAGE"]) &&
         !asset?(request.path) &&
         !bot?(request.user_agent)
     end
@@ -99,6 +100,48 @@ module WebtrackTracker
     def opt_out_cookie?(request)
       cookie_name = WebtrackTracker.config.ignore_cookie
       cookie_name && request.cookies.key?(cookie_name)
+    end
+
+    # Decides on the visitor's primary language only (highest q-value, first
+    # wins on ties), so a German browser that lists Russian as a fallback is
+    # still tracked when "ru" is ignored. String entries match whole subtags,
+    # case-insensitively: "zh" matches "zh", "zh-CN" and "zh-Hant-TW", but not
+    # "zha"; "zh-TW" matches "zh-TW" only. Regexp entries match the raw tag.
+    def ignore_language?(accept_language)
+      config = WebtrackTracker.config
+      language = primary_language(accept_language)
+      return !!config.ignore_missing_language if language.nil?
+
+      Array(config.ignore_languages).any? do |pattern|
+        case pattern
+        when Regexp then pattern.match?(language)
+        when String, Symbol
+          prefix = pattern.to_s.strip.downcase
+          !prefix.empty? && (language.downcase == prefix || language.downcase.start_with?("#{prefix}-"))
+        end
+      end
+    end
+
+    # Returns the highest-weighted language tag from an Accept-Language header,
+    # or nil when the header is absent, blank or names no concrete language
+    # (only "*" or only q=0 entries).
+    def primary_language(accept_language)
+      return nil if accept_language.nil?
+
+      best_tag = nil
+      best_q   = 0.0
+      accept_language.split(",").each do |entry|
+        tag, *params = entry.split(";").map(&:strip)
+        next if tag.nil? || tag.empty? || tag == "*"
+
+        q_param = params.find { |param| param.start_with?("q=") }
+        q = q_param ? Float(q_param.delete_prefix("q="), exception: false) || 0.0 : 1.0
+        if q > best_q
+          best_tag = tag
+          best_q   = q
+        end
+      end
+      best_tag
     end
 
     def opt_out_path?(path)

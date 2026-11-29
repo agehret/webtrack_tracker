@@ -38,6 +38,8 @@ WebtrackTracker.configure do |config|
   ]
   config.ignore_ips    = ["192.168.1.1"]           # IP addresses to exclude from tracking
   config.ignore_cookie = "webtrack_exclude"        # cookie name for browser-level opt-out
+  config.ignore_languages        = ["zh", "ru"]    # skip visitors whose primary browser language matches
+  config.ignore_missing_language = true            # skip requests without an Accept-Language header
   config.errortracking = false                     # also report application errors to Webtrack
   config.checkins      = {                         # ping tokens for cron job check-ins
     backup: ENV["WEBTRACK_CHECKIN_BACKUP"]
@@ -55,6 +57,8 @@ end
 | `ignore_paths` | Array | `[]` | Strings (exact match) or Regexps to exclude from tracking. |
 | `ignore_ips` | Array | `[]` | IP addresses to exclude from tracking. |
 | `ignore_cookie` | String | `"webtrack_exclude"` | Cookie name for browser-level opt-out. Set to `nil` to disable. |
+| `ignore_languages` | Array | `[]` | Language tags (Strings) or Regexps; requests whose primary browser language matches are not tracked. See [Excluding by browser language](#excluding-by-browser-language). |
+| `ignore_missing_language` | Boolean | `false` | When `true`, requests that send no usable `Accept-Language` header are not tracked. |
 | `errortracking` | Boolean | `false` | When `true` (Rails only), application errors are reported to Webtrack via `Rails.error`, plus the exceptions Rails maps to a status code itself. See [Error tracking](#error-tracking). |
 | `checkins` | Hash | `{}` | Named ping tokens for cron job monitoring. See [Cron job monitoring](#cron-job-monitoring-check-ins). |
 
@@ -79,6 +83,20 @@ You can also exclude specific IP addresses:
 ```ruby
 config.ignore_ips = ["203.0.113.42"]
 ```
+
+## Excluding by browser language
+
+Skip visitors by the language their browser sends in the `Accept-Language` header:
+
+```ruby
+config.ignore_languages        = ["zh", "ru"]  # Chinese (all variants) and Russian
+config.ignore_missing_language = true          # no browser language at all
+```
+
+- Only the visitor's **primary** language counts — the entry with the highest `q` value (the first one on a tie). A German browser sending `de-DE,de;q=0.9,ru;q=0.8` is still tracked, even with `"ru"` ignored.
+- String entries match whole subtags, case-insensitively: `"zh"` matches `zh`, `zh-CN`, `zh-TW` and `zh-Hant-HK`, but not `zha`. A full tag like `"zh-TW"` matches that region only.
+- Regexp entries are matched against the primary tag as sent, e.g. `/\Azh-(TW|HK)/i`.
+- With `ignore_missing_language`, a request counts as having no language when the header is absent, empty, or names nothing concrete (only `*`, or only `q=0` entries). Many scripts and scrapers that slip past the bot filter send no `Accept-Language` at all.
 
 ## Rails
 
