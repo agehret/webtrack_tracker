@@ -1,0 +1,34 @@
+# Mergt Dependabot-PRs mit Patch- und Minor-Updates automatisch, sobald die
+# CI grün ist. "--auto" wartet auf die Pflicht-Checks der Branch-Schutzregel
+# für main; ohne diese Regel würde sofort gemergt. Major-Updates bleiben für
+# ein Review liegen.
+#
+# Gemergt wird mit GITHUB_TOKEN; ein solcher Push löst keine weiteren
+# Workflows aus (die CI lief schon im PR). Deployen bleibt Handarbeit.
+#
+# Actions sind auf Commit-SHA gepinnt.
+
+name: Dependabot Auto-Merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Update-Art lesen
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - name: Auto-Merge einschalten
+        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

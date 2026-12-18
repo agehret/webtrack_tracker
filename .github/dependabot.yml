@@ -1,0 +1,36 @@
+# Wöchentliche Update-PRs (montags), Patch- und Minor-Updates je Bereich
+# gesammelt in einem PR. Sicherheitsupdates öffnet Dependabot sofort, sobald
+# in den Repo-Einstellungen "Dependabot security updates" an ist.
+# Patch- und Minor-Updates werden bei grüner CI automatisch gemergt
+# (dependabot_automerge.yml); Major-Updates kommen einzeln und brauchen ein Review.
+#
+# cooldown: eine neue Version wird erst nach 3 Tagen vorgeschlagen, damit
+# gekaperte Releases (Supply-Chain-Angriffe) meist schon zurückgezogen sind.
+# Sicherheitsupdates warten nicht.
+#
+# Die Gemfile.lock gilt nur für die Tests hier; die Apps lösen die
+# Abhängigkeiten des Gems in ihrer eigenen Gemfile.lock auf.
+version: 2
+updates:
+  - package-ecosystem: bundler
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    groups:
+      gems:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    groups:
+      actions:
+        update-types: [minor, patch]

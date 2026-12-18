@@ -1,0 +1,33 @@
+# Fährt die Minitest-Suite bei jedem PR und Push auf main. Der Job "test"
+# ist der Pflicht-Check, auf den dependabot_automerge.yml wartet.
+#
+# Actions sind auf Commit-SHA gepinnt.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ruby-version ungesetzt: der Default liest .ruby-version.
+      - name: Ruby einrichten
+        uses: ruby/setup-ruby@95ef2b042f9d7a56d8268cba8559e2842e2ad01b # v1
+        with:
+          bundler-cache: true
+
+      - name: Tests
+        run: bundle exec rake test
