@@ -1,16 +1,25 @@
-# Mergt Dependabot-PRs mit Patch- und Minor-Updates automatisch, sobald die
-# CI grün ist. "--auto" wartet auf die Pflicht-Checks der Branch-Schutzregel
-# für main; ohne diese Regel würde sofort gemergt. Major-Updates bleiben für
-# ein Review liegen.
+# Schaltet Auto-Merge ein, damit ein PR gemergt wird, sobald die CI grün ist.
+# "--auto" wartet auf die Pflicht-Checks der Branch-Schutzregel für main;
+# ohne diese Regel würde sofort gemergt.
+#
+# - Dependabot: nur Patch- und Minor-Updates. Major-Updates bleiben für ein
+#   Review liegen.
+# - Eigene PRs (vom Repo-Besitzer): beim Öffnen bzw. bei "Ready for review".
+#   Wer das nicht will, schaltet Auto-Merge im PR wieder aus; spätere Pushes
+#   schalten es nicht erneut ein.
 #
 # Gemergt wird mit GITHUB_TOKEN; ein solcher Push löst keine weiteren
 # Workflows aus (die CI lief schon im PR). Deployen bleibt Handarbeit.
+# PRs, die Dateien unter .github/workflows ändern, kann GITHUB_TOKEN nicht
+# mergen; die bleiben offen.
 #
 # Actions sind auf Commit-SHA gepinnt.
 
-name: Dependabot Auto-Merge
+name: Auto-Merge
 
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: write
@@ -28,6 +37,20 @@ jobs:
 
       - name: Auto-Merge einschalten
         if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  eigene:
+    if: >-
+      github.event.pull_request.user.login == github.repository_owner &&
+      !github.event.pull_request.draft &&
+      (github.event.action == 'opened' || github.event.action == 'ready_for_review')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Auto-Merge einschalten
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
